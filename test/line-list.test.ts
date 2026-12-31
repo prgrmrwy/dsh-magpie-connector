@@ -9,7 +9,7 @@ const portOf = (baseUrl: string) => Number(new URL(baseUrl).port)
 
 test('test_line_list_01 spec Scenario "首次安装为 0 条并提供添加入口"', async () => {
   const gateway = await createGateway(); cleanup.push(gateway.close)
-  gateway.handlers.set('GET /v1/models', json({ data: [{ id: 'a' }] }))
+  gateway.handlers.set('GET /v1/models', json({ data: [{ id: 'a', native_endpoints: [] }] }))
   const credentials = lineCredentials(undefined)
   const store = memoryStore([])
   const runtime = new MagpieRuntime(credentials.service, store, () => {}, { newId: () => LINE_ID })

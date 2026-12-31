@@ -13,7 +13,7 @@ const cleanup: (() => Promise<unknown>)[] = []
 afterEach(async () => { vi.restoreAllMocks(); for (const entry of cleanup.splice(0).reverse()) await entry() })
 const direct = (id: string, baseUrl: string): LineSettings => line(baseUrl, id, 'direct')
 const sse = (events: unknown[]) => events.map(event => typeof event === 'string' ? `data: ${event}\n\n` : `data: ${JSON.stringify(event)}\n\n`).join('')
-const models = (ids: string[]) => json({ data: ids.map(id => ({ id })) })
+const models = (ids: string[]) => json({ data: ids.map(id => ({ id, native_endpoints: [] })) })
 const refs = (id: string) => lineCredentialRefs(id)
 
 const portOf = (baseUrl: string) => Number(new URL(baseUrl).port)

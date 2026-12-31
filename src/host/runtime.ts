@@ -86,6 +86,23 @@ interface LoadedConfig { lines: LineSettings[]; pending: PendingCredential[] }
 type CredentialStatus = { configured: boolean; writable: boolean }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
+const CATALOG_SYNC_TIMEOUT_MS = 15_000
+/**
+ * Merge Magpie full-catalog metadata (`nativeEndpoints`, `serviceTiers`) back into the primary
+ * DSH-shaped catalog by model id, preserving the primary set, order, context window and other fields.
+ */
+function mergeCatalogEnrichment(primary: CatalogModel[], enriched: CatalogModel[]): CatalogModel[] {
+  const byId = new Map<string, CatalogModel>()
+  for (const model of enriched) if (!byId.has(model.info.id)) byId.set(model.info.id, model)
+  return primary.map(model => {
+    const extra = byId.get(model.info.id)
+    if (!extra) return model
+    const nativeEndpoints = extra.nativeEndpoints.length ? extra.nativeEndpoints : model.nativeEndpoints
+    const serviceTiers = extra.serviceTiers.length ? extra.serviceTiers : model.serviceTiers
+    if (nativeEndpoints === model.nativeEndpoints && serviceTiers === model.serviceTiers) return model
+    return { ...model, nativeEndpoints, serviceTiers }
+  })
+}
 const emptyGeneration = (): Generation => ({ id: 0, lineId: '', baseUrl: '', accessMode: 'direct', keyFingerprint: '', catalog: [], bgAbort: new AbortController() })
 const randomHexId = (existing: readonly string[]): string => {
   const taken = new Set(existing.map(id => id.toLowerCase()))
@@ -150,6 +167,7 @@ export class MagpieRuntime {
   /** Set once the initial route registration failed: no further owner admission or publishing (needs a Host restart). */
   private registrationError: { code: string; route?: string } | undefined
   private readonly newId: (existing: readonly string[]) => string
+  private readonly now: () => number
   /** Bumped by every connection write (and credential event): guards asynchronous connection reads. */
   private writeVersion = 0
   private checking = false
@@ -160,6 +178,7 @@ export class MagpieRuntime {
     this.selector = new LineSelector(options)
     this.transport.onConnectionFailure = lineId => this.selector.invalidate(lineId)
     this.newId = options.newId ?? randomHexId
+    this.now = options.now ?? (() => Date.now())
     this.checkTimeoutMs = options.checkTimeoutMs ?? CHECK_TIMEOUT_MS
     this.failedFields = this.loadConfig().pending
     try { this.owners = validateKnownOwners(this.store.value.knownOwners) } catch { this.owners = []; this.knownOwnersReset = true }
@@ -363,20 +382,44 @@ export class MagpieRuntime {
   private syncGeneration(gen: Generation, identity: ConnectionIdentity): Promise<void> {
     if (gen.syncPromise) return gen.syncPromise
     if (!gen.baseUrl || !identity.key || !this.isCurrent(gen)) return Promise.resolve()
+    const deadline = this.now() + CATALOG_SYNC_TIMEOUT_MS
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 15_000)
+    const timer = setTimeout(() => controller.abort(), CATALOG_SYNC_TIMEOUT_MS)
+    const signal = AbortSignal.any([gen.bgAbort.signal, controller.signal])
     const release = this.retainIdentity(identity)
+    const redactCatalog = (raw: unknown) => JSON.parse(JSON.stringify(raw), (_key, value) => typeof value === 'string' ? this.redact(value) : value)
     gen.syncPromise = (async () => {
       let httpError: string | undefined
       try {
-        const response = await this.transport.request(identity, 'GET', '/models', { signal: AbortSignal.any([gen.bgAbort.signal, controller.signal]) })
+        const response = await this.transport.request(identity, 'GET', '/models', { signal })
         if (!response.ok) {
           httpError = `HTTP ${response.status}: ${this.formatErrorBody(await response.text())}`
           const error = new Error(httpError)
           Object.assign(error, { status: response.status }); throw error
         }
-        const catalog = mapCatalog(JSON.parse(JSON.stringify(await response.json()), (_key, value) => typeof value === 'string' ? this.redact(value) : value), this.imagePolicy)
-        if (!this.isCurrent(gen)) return
+        const raw = await response.json()
+        const primary = mapCatalog(redactCatalog(raw), this.imagePolicy)
+        let catalog = primary
+        const data = (raw as { data?: unknown } | null)?.data
+        const entries = Array.isArray(data) ? data.filter((item): item is Record<string, unknown> => item !== null && typeof item === 'object') : []
+        const stripped = entries.length > 0 && entries.every(item => !('native_endpoints' in item) && !('service_tiers' in item))
+        if (stripped && this.isCurrent(gen) && !gen.bgAbort.signal.aborted) {
+          const remainingMs = deadline - this.now()
+          if (remainingMs > 0 && !signal.aborted) {
+            try {
+              const enrichResponse = await this.transport.request(identity, 'GET', '/models', { signal, userAgent: 'magpie' })
+              if (enrichResponse.ok) {
+                const enriched = mapCatalog(redactCatalog(await enrichResponse.json()), this.imagePolicy)
+                catalog = mergeCatalogEnrichment(primary, enriched)
+              } else {
+                await enrichResponse.body?.cancel().catch(() => {})
+              }
+            } catch {
+              // Magpie enrichment is best-effort: keep the primary catalog without setting lastSyncError.
+            }
+          }
+        }
+        if (!this.isCurrent(gen) || gen.bgAbort.signal.aborted) return
         gen.catalog = catalog; gen.lastSyncAt = new Date().toISOString(); delete gen.lastSyncError; delete gen.lastSyncErrorKind
         this.commitOwners(gen, catalog)
       } catch (error) {

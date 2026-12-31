@@ -49,8 +49,8 @@ test('test_line_failure_01 spec Scenario "连接阶段失败只失效缓存且�
 
 test('test_line_failure_02 spec Scenario "连接阶段失败后下一次操作改用备用线路并成功"', async () => {
   const a = await createGateway(), b = await createGateway(); cleanup.push(a.close, b.close)
-  a.handlers.set('GET /v1/models', json({ data: [{ id: 'chat' }] }))
-  b.handlers.set('GET /v1/models', json({ data: [{ id: 'chat' }] }))
+  a.handlers.set('GET /v1/models', json({ data: [{ id: 'chat', native_endpoints: [] }] }))
+  b.handlers.set('GET /v1/models', json({ data: [{ id: 'chat', native_endpoints: [] }] }))
   let activePort = portOf(a.baseUrl)
   const { runtime } = await setup([direct(LINE_ID, a.baseUrl), direct(LINE_ID_2, b.baseUrl)], async (_host, port) => port === activePort)
   await runtime.start()

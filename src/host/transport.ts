@@ -37,6 +37,11 @@ const QUERY_RULES: Record<string, { allowed: readonly string[]; required: readon
   'POST /magpie/quotas/refresh': { allowed: ['provider', 'user'], required: [] },
   'POST /magpie/quotas/codex-reset': { allowed: ['user', 'credit'], required: ['user', 'credit'] },
 }
+export interface GatewayRequestInit extends RequestInit {
+  /** Opt-in override for the Magpie full-catalog enrichment request only. */
+  userAgent?: 'magpie'
+}
+
 export class GatewayTransport {
   readonly signal = new AbortController()
   /** Called when a request fails before the connection was established. */
@@ -45,7 +50,7 @@ export class GatewayTransport {
   private readonly agent = new Agent({ connect: { timeout: 25_000 } })
   // Node's built-in fetch uses the legacy dispatcher API; share the same private agent.
   private readonly modelDispatcher = new Dispatcher1Wrapper(this.agent)
-  async request(identity: ConnectionIdentity, method: string, path: string, init: RequestInit = {}): Promise<Response> {
+  async request(identity: ConnectionIdentity, method: string, path: string, init: GatewayRequestInit = {}): Promise<Response> {
     validateIdentity(identity)
     const base = new URL(identity.baseUrl)
     const url = /^https?:/.test(path) ? new URL(path) : new URL(identity.baseUrl + path)
@@ -58,8 +63,13 @@ export class GatewayTransport {
       if (!rule || keys.some(key => !rule.allowed.includes(key)) || !rule.required.every(key => keys.includes(key))) throw new Error('MAGPIE_QUERY_FORBIDDEN')
       if (rule.values && keys.some(key => rule.values![key] && (url.searchParams.getAll(key).length !== 1 || !rule.values![key]!.includes(url.searchParams.get(key)!)))) throw new Error('MAGPIE_QUERY_FORBIDDEN')
     } else if (rule && rule.required.length) throw new Error('MAGPIE_QUERY_FORBIDDEN')
-    const headers = new Headers(init.headers)
+    const { userAgent, ...requestInit } = init
+    const headers = new Headers(requestInit.headers)
     for (const [key, value] of Object.entries(attributionHeaders())) headers.set(key, value)
+    if (userAgent === 'magpie') {
+      headers.set('User-Agent', 'magpie')
+      headers.delete('X-Magpie-Drawers')
+    }
     headers.set('authorization', `Bearer ${identity.key}`)
     headers.delete('CF-Access-Client-Id')
     headers.delete('CF-Access-Client-Secret')
@@ -71,8 +81,8 @@ export class GatewayTransport {
       // Read model middleware at send time; only bridge the DOM/undici fetch types here.
       const modelRequest = endpoint === 'POST /responses' || endpoint === 'POST /chat/completions'
       const send = modelRequest ? globalThis.fetch as unknown as typeof directFetch : directFetch
-      return await send(url, { ...init, method, headers: Object.fromEntries(headers), redirect: 'error', dispatcher: modelRequest ? this.modelDispatcher : this.agent,
-        signal: AbortSignal.any([this.signal.signal, ...(init.signal ? [init.signal] : [])]),
+      return await send(url, { ...requestInit, method, headers: Object.fromEntries(headers), redirect: 'error', dispatcher: modelRequest ? this.modelDispatcher : this.agent,
+        signal: AbortSignal.any([this.signal.signal, ...(requestInit.signal ? [requestInit.signal] : [])]),
       } as Parameters<typeof directFetch>[1]) as unknown as Response
     } catch (error) {
       // Marker only: the redirect is still refused here, but callers that classify failures

@@ -13,7 +13,7 @@ import { collect as drain, mountRealHost, until } from './support/host.js'
 import { lineCredentials } from './support/line.js'
 
 const ROUTE = routeOf('codex')
-const codexModels = (ids: string[]) => json({ data: ids.map(id => ({ id, owned_by: 'codex' })) })
+const codexModels = (ids: string[]) => json({ data: ids.map(id => ({ id, owned_by: 'codex', native_endpoints: [] })) })
 async function realHost(baseUrl: string) {
   const host = await mountRealHost({ credentials: lineCredentials('K1'), settings: { lines: [{ id: LINE_ID, baseUrl, accessMode: 'direct' }], knownOwners: ['codex'] } })
   cleanup.push(() => host.dispose())
@@ -26,7 +26,7 @@ const cleanup: (() => Promise<unknown>)[] = []
 afterEach(async () => { vi.restoreAllMocks(); for (const entry of cleanup.splice(0).reverse()) await entry() })
 const direct = (id: string, baseUrl: string): LineSettings => line(baseUrl, id, 'direct')
 const sse = (events: unknown[]) => events.map(event => typeof event === 'string' ? `data: ${event}\n\n` : `data: ${JSON.stringify(event)}\n\n`).join('')
-const models = (ids: string[]) => json({ data: ids.map(id => ({ id, owned_by: 'codex' })) })
+const models = (ids: string[]) => json({ data: ids.map(id => ({ id, owned_by: 'codex', native_endpoints: [] })) })
 const listed = async (runtime: MagpieRuntime, route = ROUTE) => (await new MagpieAdapter(runtime).listModels(route)).map(model => model.id)
 const refs = (id: string) => lineCredentialRefs(id)
 
