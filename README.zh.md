@@ -39,7 +39,7 @@
 dsh plugin --profile web add dsh-magpie-connector
 ```
 
-重启 DSH 并刷新页面。在 [ohmydsh](https://github.com/prgrmrwy/ohmydsh) 中也可以直接启用 local `dsh-magpie-connector` manifest 条目后重新构建。Connector 0.8.0 需要 DSH `>=0.3.0-rc.1 <0.4.0-0`、Node.js `^24.22.3 || >=26.13.1` 和 React 19。使用 DSH 0.2.2-rc.1 时请保留 Connector 0.7.7。
+重启 DSH 并刷新页面。在 [ohmydsh](https://github.com/prgrmrwy/ohmydsh) 中也可以直接启用 local `dsh-magpie-connector` manifest 条目后重新构建。当前版本需要 DSH `>=0.4.0-rc.2 <0.5.0-0`、Node.js `^24.22.3 || >=26.13.1` 和 React 19。使用 DSH 0.3.x 时请固定 Connector `0.8.1`；使用 DSH 0.2.2-rc.1 时请保留 Connector `0.7.7`。
 
 > **0.3.0 BREAKING 升级**：旧的单一 route `dsh-magpie-connector` 已退役。保存在它上面的会话与默认模型不再可用，请在 `Magpie (…)` 分组中重选模型。其它依赖精确 route id 的配置（例如子任务路由、出口豁免列表）需改成新的 `dsh-magpie-connector-<owner>`。
 
@@ -75,7 +75,7 @@ dsh plugin --profile web add dsh-magpie-connector
 ### 需要知道的行为
 
 - **失败交给 DSH 重试，插件不重放请求。** 适配器声明与 `dsh-plugin-subscriptions` 相同的 `llm-retry` 策略（最多 10 次，1 秒起指数退避至 60 秒，±20% 抖动，429 时遵守 `Retry-After`）。`TIMEOUT`、`TRANSPORT`、`SERVER`、`RATE_LIMIT`、`EMPTY_RESPONSE` 会重试；401/403、额度用尽、上下文超限与其它 4xx 不重试。
-- **默认输出预算为上下文压缩预留空间。** 网关的 `max_output_tokens` 是模型能力上限，不直接作为每次请求的默认预算。交给 DSH 的默认预算是 `min(能力上限, max(1, 窗口/4, 窗口/2 − 65536))`，给 DSH 的上下文压缩留出空间；显式设置的 `maxTokens` 不受影响。上下文窗口小于 104,026 token 的模型仍按同一公式计算，但不保证通过 DSH 的压缩检查。
+- **默认输出上限直接沿用网关目录。** 在 DSH 0.4 上，`defaultMaxTokens` 直接使用网关返回的 `max_output_tokens`（上下文压缩与压力触发由 DSH 0.4 原生处理）；宿主显式传入的 `maxTokens` 始终原样透传。
 - **只有持续静默才会结束流。** 响应头、SSE 事件和心跳都算有数据；连续 300 秒没有任何数据才以 `TIMEOUT` 结束（消息含 `MAGPIE_STREAM_TIMEOUT`）。只要网关还在发心跳，长时间推理不会被截断。
 - **自动选线不会重放请求。** 每次操作开始前按序号做 TCP 可达探测并选线路；连接阶段失败只使该线路缓存失效、本次操作失败，下一次操作重新选择。生成请求从不被插件换线或重放，其它失败交给 DSH 重试策略。
 - **切换线路与编辑线路语义不同。** 自动切换保留模型目录（不闪断）、清空用量卡片并以新线路重同步；编辑生效线路的地址/key/接入方式才会按换代清空目录；编辑非生效线路不影响当前目录。
