@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.2 — 2026-12-31
 
 - **适配 Magpie v0.1.8122 `/v1/models` 目录字段裁剪（prgrmrwy/dsh-magpie-connector#27）。** 当主目录响应不含 `native_endpoints` 与 `service_tiers` 字段时，在原同步 15 秒预算内自动以 `User-Agent: magpie`（不携带 `X-Magpie-Drawers`）补查一次 `GET /models`，按模型 ID 补全原生端点（如 `/v1/responses`）与 `service_tiers`（如 Codex Fast `priority` 档位）；保留主目录模型集合、顺序与上下文窗口，补查失败或超时时静默降级沿用主目录且不影响旧版网关。
 
