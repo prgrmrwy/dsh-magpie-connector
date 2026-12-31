@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0 — 2026-12-31
+
+- **支持 DSH 0.4（prgrmrwy/dsh-magpie-connector#25、#26）。** Connector 0.9.0 将最低宿主要求提升至 DSH `>=0.4.0-rc.2 <0.5.0-0`（在 `0.4.0-rc.2` 依赖下完成适配与测试）。仍在使用 DSH 0.3.x 的用户请固定 `dsh-magpie-connector@0.8.2`（DSH 0.2.2-rc.1 仍保留 `0.7.7`），不要直接跟随 `latest`。
+- **移除针对 DSH 0.3 上下文压缩的输出上限人工压帽。** 目录转换不再通过旧的压缩余量公式削减 `defaultMaxTokens`，直接透传模型声明的 `max_output_tokens`，由 DSH 0.4 原生压缩机制处理；原有网关设置、`dsh-magpie-connector-<owner>` 路由以及 `0.8.2` 的 `/v1/models` 目录补查能力均保留。
+
 ## 0.8.2 — 2026-12-31
 
 - **适配 Magpie v0.1.8122 `/v1/models` 目录字段裁剪（prgrmrwy/dsh-magpie-connector#27）。** 当主目录响应不含 `native_endpoints` 与 `service_tiers` 字段时，在原同步 15 秒预算内自动以 `User-Agent: magpie`（不携带 `X-Magpie-Drawers`）补查一次 `GET /models`，按模型 ID 补全原生端点（如 `/v1/responses`）与 `service_tiers`（如 Codex Fast `priority` 档位）；保留主目录模型集合、顺序与上下文窗口，补查失败或超时时静默降级沿用主目录且不影响旧版网关。
