@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **适配 Magpie v0.1.8122 `/v1/models` 目录字段裁剪（prgrmrwy/dsh-magpie-connector#27）。** 当主目录响应不含 `native_endpoints` 与 `service_tiers` 字段时，在原同步 15 秒预算内自动以 `User-Agent: magpie`（不携带 `X-Magpie-Drawers`）补查一次 `GET /models`，按模型 ID 补全原生端点（如 `/v1/responses`）与 `service_tiers`（如 Codex Fast `priority` 档位）；保留主目录模型集合、顺序与上下文窗口，补查失败或超时时静默降级沿用主目录且不影响旧版网关。
+
 ## 0.8.1 — 2026-12-25
 
 - **修复上游 HTTP/2 流失败未触发重试（prgrmrwy/dsh-magpie-connector#23、#24，感谢 @AbelKeithsun）。** 生成流返回 `upstream_http2_stream_error` / `Upstream HTTP/2 stream failed` 时，现在归为可重试的 `TRANSPORT`，交给 DSH 的 `llm-retry`；此前会落到不可重试的 `MAGPIE_GENERATION_FAILED`。
