@@ -109,7 +109,7 @@ test('spec Scenario "并发读取只检测一次"', async () => {
 
 test('catalog sync still sends GET /models without a query', async () => {
   const g = await createGateway(); cleanup.push(g.close)
-  g.handlers.set('GET /v1/models', json({ data: [{ id: 'm1' }] }))
+  g.handlers.set('GET /v1/models', json({ data: [{ id: 'm1', native_endpoints: [] }] }))
   const runtime = new MagpieRuntime(lineCredentials('K1').service, memoryStore([line(g.baseUrl)])); cleanup.push(() => runtime.dispose())
   await runtime.start()
   expect(g.requests.filter(r => r.path === '/v1/models').map(r => r.query)).toEqual([''])

@@ -48,7 +48,7 @@ test('test_line_transport_02 spec Scenario "重定向不被跟随"', async () =>
 
 test('test_line_transport_03 spec Scenario "存在全局代理时仍直连"', async () => {
   const gateway = await createGateway(); cleanup.push(gateway.close)
-  gateway.handlers.set('GET /v1/models', json({ data: [{ id: 'a' }] }))
+  gateway.handlers.set('GET /v1/models', json({ data: [{ id: 'a', native_endpoints: [] }] }))
   const original = getGlobalDispatcher()
   const proxy = new MockAgent(); proxy.disableNetConnect()
   setGlobalDispatcher(proxy)
@@ -60,8 +60,8 @@ test('test_line_transport_03 spec Scenario "存在全局代理时仍直连"', as
 
 test('test_line_transport_04 spec Scenario "多线路时只触达生效线路 origin"', async () => {
   const a = await createGateway(), b = await createGateway(); cleanup.push(a.close, b.close)
-  a.handlers.set('GET /v1/models', json({ data: [{ id: 'a' }] }))
-  b.handlers.set('GET /v1/models', json({ data: [{ id: 'b' }] }))
+  a.handlers.set('GET /v1/models', json({ data: [{ id: 'a', native_endpoints: [] }] }))
+  b.handlers.set('GET /v1/models', json({ data: [{ id: 'b', native_endpoints: [] }] }))
   b.handlers.set('GET /v1/magpie/quotas/cards', json({ data: [] }))
   const { runtime } = await setup([direct(LINE_ID, a.baseUrl), direct(LINE_ID_2, b.baseUrl)], async (_host, port) => port === portOf(b.baseUrl))
   await runtime.start()
@@ -89,7 +89,7 @@ test('test_line_transport_05 spec Scenario "明文 http 线路不携带 Access �
 
 test('test_line_transport_06 spec Scenario "探测只建 TCP 连接不发 HTTP"', async () => {
   const reachable = await createGateway(), skipped = await createGateway(), keyless = await createGateway(); cleanup.push(reachable.close, skipped.close, keyless.close)
-  reachable.handlers.set('GET /v1/models', json({ data: [{ id: 'a' }] }))
+  reachable.handlers.set('GET /v1/models', json({ data: [{ id: 'a', native_endpoints: [] }] }))
   const probes: { host: string; port: number }[] = []
   const { runtime } = await setup([
     direct(LINE_ID, reachable.baseUrl),

@@ -24,7 +24,7 @@ async function setup(lines: LineSettings[], probe?: Probe) {
 
 test('test_line_selection_01 spec Scenario "单线路直接使用且不探测"', async () => {
   const gateway = await createGateway(); cleanup.push(gateway.close)
-  gateway.handlers.set('GET /v1/models', json({ data: [{ id: 'a' }] }))
+  gateway.handlers.set('GET /v1/models', json({ data: [{ id: 'a', native_endpoints: [] }] }))
   const probes: string[] = []
   const { runtime } = await setup([direct(LINE_ID, gateway.baseUrl)], async host => { probes.push(host); return true })
   await runtime.start()
